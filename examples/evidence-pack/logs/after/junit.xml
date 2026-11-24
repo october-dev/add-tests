@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite name="node:js" tests="3" failures="0" skipped="0">
+    <testcase classname="test" name="single hit scores ten" time="0.002"></testcase>
+    <testcase classname="test" name="streak multiplies and a miss resets it" time="0.001"></testcase>
+    <testcase classname="test" name="rejects non-array input" time="0.001"></testcase>
+  </testsuite>
+  <testsuite name="python:py" tests="3" failures="0" skipped="0">
+    <testcase classname="tests.test_inventory.InventoryLimitTest.test_overflow_is_returned" name="test_overflow_is_returned" time="0.000"></testcase>
+    <testcase classname="tests.test_inventory.InventoryLimitTest.test_rejects_non_positive" name="test_rejects_non_positive" time="0.000"></testcase>
+    <testcase classname="tests.test_inventory.InventoryTest.test_add_one" name="test_add_one" time="0.000"></testcase>
+  </testsuite>
+</testsuites>

@@ -1,0 +1,102 @@
+{
+  "label": "after",
+  "ran_at": "2026-11-24T21:55:13+00:00",
+  "head": "d88148dcffc3ef80d702587f658a1c668612297f",
+  "environment": {
+    "os": "Darwin 25.2.0",
+    "machine": "arm64",
+    "python": "3.14.7",
+    "node": "v26.4.0"
+  },
+  "stacks": [
+    {
+      "stack": "node:js",
+      "kind": "node",
+      "framework": "node-test",
+      "root": "js",
+      "steps": [
+        {
+          "what": "node --test",
+          "command": "node --test --test-reporter=junit --test-reporter-destination=<workdir>/copy/.add-tests/runs/after/node_js.results.xml --test-reporter=spec --test-reporter-destination=stdout --experimental-test-coverage",
+          "rc": 0,
+          "seconds": 0.46,
+          "timed_out": false
+        }
+      ],
+      "tests": [
+        {
+          "suite": "test",
+          "name": "single hit scores ten",
+          "status": "PASS",
+          "seconds": 0.001578,
+          "message": null
+        },
+        {
+          "suite": "test",
+          "name": "streak multiplies and a miss resets it",
+          "status": "PASS",
+          "seconds": 0.000538,
+          "message": null
+        },
+        {
+          "suite": "test",
+          "name": "rejects non-array input",
+          "status": "PASS",
+          "seconds": 0.000901,
+          "message": null
+        }
+      ],
+      "coverage_pct": 100.0,
+      "note": null
+    },
+    {
+      "stack": "python:py",
+      "kind": "python",
+      "framework": "unittest",
+      "root": "py",
+      "steps": [
+        {
+          "what": "unittest",
+          "command": "/opt/homebrew/opt/python@3.14/bin/python3.14 -m unittest discover -v",
+          "rc": 0,
+          "seconds": 0.54,
+          "timed_out": false
+        }
+      ],
+      "tests": [
+        {
+          "suite": "tests.test_inventory.InventoryLimitTest.test_overflow_is_returned",
+          "name": "test_overflow_is_returned",
+          "status": "PASS",
+          "seconds": 0.0,
+          "message": null
+        },
+        {
+          "suite": "tests.test_inventory.InventoryLimitTest.test_rejects_non_positive",
+          "name": "test_rejects_non_positive",
+          "status": "PASS",
+          "seconds": 0.0,
+          "message": null
+        },
+        {
+          "suite": "tests.test_inventory.InventoryTest.test_add_one",
+          "name": "test_add_one",
+          "status": "PASS",
+          "seconds": 0.0,
+          "message": null
+        }
+      ],
+      "coverage_pct": null,
+      "note": null
+    }
+  ],
+  "totals": {
+    "tests": 6,
+    "passed": 6,
+    "failed": 0,
+    "skipped": 0,
+    "pass_rate": 1.0,
+    "coverage_pct": 100.0,
+    "seconds": 1.0
+  }
+}

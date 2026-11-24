@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite name="node:js" tests="1" failures="0" skipped="0">
+    <testcase classname="test" name="single hit scores ten" time="0.001"></testcase>
+  </testsuite>
+  <testsuite name="python:py" tests="1" failures="0" skipped="0">
+    <testcase classname="tests.test_inventory.InventoryTest.test_add_one" name="test_add_one" time="0.000"></testcase>
+  </testsuite>
+</testsuites>

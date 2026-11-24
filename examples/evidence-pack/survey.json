@@ -1,0 +1,34 @@
+{
+  "tool": "add-tests",
+  "version": "0.1.0",
+  "mode": "simple",
+  "surveyed_at": "2026-11-24T21:55:09+00:00",
+  "original_sha": "d88148dcffc3ef80d702587f658a1c668612297f",
+  "stacks": [
+    {
+      "kind": "node",
+      "root": "js",
+      "framework": "node-test",
+      "declared_framework": "node-test",
+      "flags": [],
+      "deps_installed": false,
+      "id": "node:js",
+      "source_files": 1,
+      "test_files": 1,
+      "untested_source_files": 0,
+      "largest_gaps": [],
+      "test_cases_declared": 1
+    },
+    {
+      "kind": "python",
+      "root": "py",
+      "framework": "unittest",
+      "id": "python:py",
+      "source_files": 1,
+      "test_files": 2,
+      "untested_source_files": 0,
+      "largest_gaps": [],
+      "test_cases_declared": 1
+    }
+  ]
+}

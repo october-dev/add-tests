@@ -1,0 +1,8 @@
+test_overflow_is_returned (tests.test_inventory.InventoryLimitTest.test_overflow_is_returned) ... ok
+test_rejects_non_positive (tests.test_inventory.InventoryLimitTest.test_rejects_non_positive) ... ok
+test_add_one (tests.test_inventory.InventoryTest.test_add_one) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 0.000s
+
+OK

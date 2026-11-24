@@ -1,0 +1,26 @@
+{
+  "original_sha": "d88148dcffc3ef80d702587f658a1c668612297f",
+  "branch": "add-tests/2026-11-24",
+  "before": {
+    "tests": 2,
+    "passed": 2,
+    "failed": 0,
+    "skipped": 0,
+    "pass_rate": 1.0,
+    "coverage_pct": 100.0,
+    "seconds": 1.2
+  },
+  "after": {
+    "tests": 6,
+    "passed": 6,
+    "failed": 0,
+    "skipped": 0,
+    "pass_rate": 1.0,
+    "coverage_pct": 100.0,
+    "seconds": 1.0
+  },
+  "new_tests": 4,
+  "commits": [
+    "de5a734 Add combo and inventory limit tests"
+  ]
+}

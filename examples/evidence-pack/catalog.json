@@ -1,0 +1,63 @@
+{
+  "new_tests": [
+    {
+      "name": "streak multiplies and a miss resets it",
+      "file": "js/test/score.test.js",
+      "kind": "unit",
+      "checks": "Combo streak scoring across a miss",
+      "expected": "40 points for hit, hit, miss, hit",
+      "status": "PASS",
+      "seconds": 0.000538
+    },
+    {
+      "name": "rejects non-array input",
+      "file": "js/test/score.test.js",
+      "kind": "unit",
+      "checks": "Input validation",
+      "expected": "TypeError",
+      "status": "PASS",
+      "seconds": 0.000901
+    },
+    {
+      "name": "test_overflow_is_returned",
+      "file": "py/tests/test_inventory.py",
+      "kind": "unit",
+      "checks": "Stack limit overflow",
+      "expected": "3 items returned, stack capped at 5",
+      "status": "PASS",
+      "seconds": 0.0
+    },
+    {
+      "name": "test_rejects_non_positive",
+      "file": "py/tests/test_inventory.py",
+      "kind": "unit",
+      "checks": "Quantity validation",
+      "expected": "ValueError",
+      "status": "PASS",
+      "seconds": 0.0
+    }
+  ],
+  "regressions": [],
+  "existing_tests_touched": [],
+  "before": {
+    "tests": 2,
+    "passed": 2,
+    "failed": 0,
+    "skipped": 0,
+    "pass_rate": 1.0,
+    "coverage_pct": 100.0,
+    "seconds": 1.2
+  },
+  "after": {
+    "tests": 6,
+    "passed": 6,
+    "failed": 0,
+    "skipped": 0,
+    "pass_rate": 1.0,
+    "coverage_pct": 100.0,
+    "seconds": 1.0
+  },
+  "commits": [
+    "de5a734 Add combo and inventory limit tests"
+  ]
+}

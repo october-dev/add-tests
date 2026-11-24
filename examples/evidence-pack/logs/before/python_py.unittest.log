@@ -1,0 +1,6 @@
+test_add_one (tests.test_inventory.InventoryTest.test_add_one) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.000s
+
+OK

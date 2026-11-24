@@ -1,0 +1,139 @@
+#!/usr/bin/env bash
+# End-to-end check on a tiny synthetic JS + Python repo:
+# the original stays untouched, tests are added and run in the copy, logs and TESTS.md are written.
+# Needs git, node 20+ and python3. Usage: bash tests/selftest.sh   (PY=/path/to/python3 to pick an interpreter)
+set -euo pipefail
+PY="${PY:-python3}"
+HERE="$(cd "$(dirname "$0")/.." && pwd)"
+T="$HERE/scripts/add_tests.py"
+WORK="$(mktemp -d)"
+[ -n "${KEEP:-}" ] || trap 'rm -rf "$WORK"' EXIT; echo "workdir $WORK"
+ORIG="$WORK/original"
+mkdir -p "$ORIG/js/src" "$ORIG/js/test" "$ORIG/py/tests"
+cat > "$ORIG/js/package.json" <<'EOF'
+{"name": "demo-js", "version": "1.0.0", "scripts": {"test": "node --test"}}
+EOF
+cat > "$ORIG/js/src/score.js" <<'EOF'
+// Combo scoring for a tiny arcade game.
+function comboScore(hits) {
+  if (!Array.isArray(hits)) throw new TypeError("hits must be an array");
+  let score = 0, streak = 0;
+  for (const h of hits) {
+    if (h) { streak += 1; score += 10 * streak; } else { streak = 0; }
+  }
+  return score;
+}
+module.exports = { comboScore };
+EOF
+cat > "$ORIG/js/test/score.test.js" <<'EOF'
+const test = require("node:test");
+const assert = require("node:assert");
+const { comboScore } = require("../src/score");
+test("single hit scores ten", () => { assert.strictEqual(comboScore([true]), 10); });
+EOF
+cat > "$ORIG/py/inventory.py" <<'EOF'
+"""A tiny inventory with stack limits."""
+
+
+class Inventory:
+    def __init__(self, stack_limit=99):
+        self.stack_limit = stack_limit
+        self.items = {}
+
+    def add(self, item, qty=1):
+        if qty <= 0:
+            raise ValueError("qty must be positive")
+        have = self.items.get(item, 0)
+        accepted = min(qty, self.stack_limit - have)
+        self.items[item] = have + accepted
+        return qty - accepted
+EOF
+touch "$ORIG/py/tests/__init__.py"
+cat > "$ORIG/py/tests/test_inventory.py" <<'EOF'
+import unittest
+from inventory import Inventory
+
+
+class InventoryTest(unittest.TestCase):
+    def test_add_one(self):
+        inv = Inventory()
+        self.assertEqual(inv.add("gem"), 0)
+EOF
+printf 'requirements placeholder\n' > "$ORIG/py/requirements.txt"
+git -C "$ORIG" init -q
+git -C "$ORIG" add -A
+git -C "$ORIG" -c user.name="Synthetic" -c user.email="synthetic@example.com" commit -qm "synthetic original"
+ORIG_HEAD=$(git -C "$ORIG" rev-parse HEAD)
+
+COPY="$WORK/copy"
+# refusals: the copy may not be the original, nor live inside it
+if "$PY" "$T" prepare "$ORIG" --work "$ORIG/inner" 2>/dev/null; then echo "should refuse a copy inside the original"; exit 1; fi
+"$PY" "$T" prepare "$ORIG" --work "$COPY"
+test "$(git -C "$COPY" remote get-url --push origin)" = "DISABLED-by-add-tests"
+"$PY" "$T" survey --work "$COPY" --mode simple
+grep -q "node" "$COPY/.add-tests/PLAN.md" && grep -q "python" "$COPY/.add-tests/PLAN.md"
+(cd "$COPY/py" && "$PY" -c "pass")   # python stack runs from its root
+"$PY" "$T" run --work "$COPY" --label before --coverage
+
+# --- what the coding agent does: add tests in the project's own style and record them ---
+cat >> "$COPY/js/test/score.test.js" <<'EOF'
+test("streak multiplies and a miss resets it", () => {
+  assert.strictEqual(comboScore([true, true, false, true]), 10 + 20 + 10);
+});
+test("rejects non-array input", () => { assert.throws(() => comboScore("x"), TypeError); });
+EOF
+cat >> "$COPY/py/tests/test_inventory.py" <<'EOF'
+
+
+class InventoryLimitTest(unittest.TestCase):
+    def test_overflow_is_returned(self):
+        inv = Inventory(stack_limit=5)
+        self.assertEqual(inv.add("ore", 8), 3)
+        self.assertEqual(inv.items["ore"], 5)
+
+    def test_rejects_non_positive(self):
+        with self.assertRaises(ValueError):
+            Inventory().add("ore", 0)
+EOF
+cat > "$COPY/.add-tests/new_tests.json" <<'EOF'
+[
+ {"name": "streak multiplies and a miss resets it", "file": "js/test/score.test.js", "kind": "unit",
+  "checks": "Combo streak scoring across a miss", "expected": "40 points for hit, hit, miss, hit"},
+ {"name": "rejects non-array input", "file": "js/test/score.test.js", "kind": "unit",
+  "checks": "Input validation", "expected": "TypeError"},
+ {"name": "test_overflow_is_returned", "file": "py/tests/test_inventory.py", "kind": "unit",
+  "checks": "Stack limit overflow", "expected": "3 items returned, stack capped at 5"},
+ {"name": "test_rejects_non_positive", "file": "py/tests/test_inventory.py", "kind": "unit",
+  "checks": "Quantity validation", "expected": "ValueError"}
+]
+EOF
+"$PY" "$T" run --work "$COPY" --label after --coverage
+"$PY" "$T" catalog --work "$COPY"
+git -C "$COPY" add -A
+git -C "$COPY" -c user.name="Synthetic" -c user.email="synthetic@example.com" commit -qm "Add combo and inventory limit tests"
+"$PY" "$T" catalog --work "$COPY"
+"$PY" "$T" evidence --work "$COPY" --out "$WORK/evidence"
+"$PY" "$T" verify --work "$COPY"
+if "$PY" "$T" publish --work "$COPY" --remote origin 2>/dev/null; then echo "publish to the original must be refused"; exit 1; fi
+
+"$PY" - "$COPY" "$WORK/evidence" <<'EOF'
+import json, sys, pathlib
+copy, ev = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
+b = json.loads((copy / ".add-tests/runs/before/results.json").read_text())["totals"]
+a = json.loads((copy / ".add-tests/runs/after/results.json").read_text())["totals"]
+assert b["tests"] == 2 and b["passed"] == 2, b
+assert a["tests"] == 6 and a["passed"] == 6 and a["failed"] == 0, a
+tests_md = (copy / "TESTS.md").read_text()
+assert tests_md.count("| PASS |") == 4, tests_md
+assert "Add combo and inventory limit tests" in tests_md
+assert "regression" not in tests_md.lower().split("safety checks")[1].split("\n")[1]
+assert (copy / "add-tests-evidence/after/junit.xml").read_text().count("<testcase") == 6
+assert (copy / "run_tests.sh").exists() and (copy / "run_tests.ps1").exists()
+for f in ("TESTS.md", "metrics.json", "run_tests.sh", "logs/after/results.md"):
+    assert (ev / f).exists(), f
+print("selftest: checks OK")
+EOF
+test "$(git -C "$ORIG" rev-parse HEAD)" = "$ORIG_HEAD"
+test -z "$(git -C "$ORIG" status --porcelain)"
+bash "$COPY/run_tests.sh" >/dev/null 2>&1 && echo "selftest: run_tests.sh reproduces the run"
+echo "selftest: passed"

@@ -1,0 +1,10 @@
+[
+ {"name": "streak multiplies and a miss resets it", "file": "js/test/score.test.js", "kind": "unit",
+  "checks": "Combo streak scoring across a miss", "expected": "40 points for hit, hit, miss, hit"},
+ {"name": "rejects non-array input", "file": "js/test/score.test.js", "kind": "unit",
+  "checks": "Input validation", "expected": "TypeError"},
+ {"name": "test_overflow_is_returned", "file": "py/tests/test_inventory.py", "kind": "unit",
+  "checks": "Stack limit overflow", "expected": "3 items returned, stack capped at 5"},
+ {"name": "test_rejects_non_positive", "file": "py/tests/test_inventory.py", "kind": "unit",
+  "checks": "Quantity validation", "expected": "ValueError"}
+]
