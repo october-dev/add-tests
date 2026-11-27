@@ -1,6 +1,6 @@
 # add-tests
 
-A Claude Code skill that has a coding agent add **real, runnable tests** to a **copy** of a repository, then runs everything and produces an evidence pack: a test catalogue, per-test PASS/FAIL/SKIP logs, environment, commands, durations, coverage before and after, and a script that reproduces the run. The original repository is never modified.
+An agent skill for Claude Code, Codex, Grok, Hermes and other coding agents that has the agent add **real, runnable tests** to a **copy** of a repository, then runs everything and produces an evidence pack: a test catalogue, per-test PASS/FAIL/SKIP logs, environment, commands, durations, coverage before and after, and a script that reproduces the run. The original repository is never modified.
 
 The goal is to make a codebase more valuable as training and evaluation data, and to give buyers a verifiable test log.
 
@@ -8,9 +8,20 @@ The goal is to make a codebase more valuable as training and evaluation data, an
 
 Requires Python 3.9+ and git, plus each project's own toolchain (Node, Go, .NET, Unity editor, ...). No pip packages.
 
-```bash
-git clone https://github.com/october-dev/add-tests ~/.claude/skills/add-tests
-```
+This is a plain agent skill: [`SKILL.md`](SKILL.md) holds the instructions and `scripts/` holds the tools, so any coding agent that can read files and run Python can use it.
+
+- **Claude Code**: clone it into your skills folder and it is picked up as the `add-tests` skill:
+  ```bash
+  git clone https://github.com/october-dev/add-tests ~/.claude/skills/add-tests
+  ```
+- **Codex**: clone it into the Codex skills folder:
+  ```bash
+  git clone https://github.com/october-dev/add-tests ~/.codex/skills/add-tests
+  ```
+  Or clone it anywhere and point Codex at `SKILL.md`. When Codex works inside the repo, it reads `AGENTS.md`, which points to `SKILL.md`.
+- **Grok, Hermes and other agents**: clone it anywhere and tell the agent: *"Read `<path>/SKILL.md` and follow it."*
+
+The commands below use `$SKILL` for the folder you cloned into, for example `SKILL=~/.claude/skills/add-tests`.
 
 ## Use
 
@@ -19,12 +30,12 @@ git clone https://github.com/october-dev/add-tests ~/.claude/skills/add-tests
 > Use add-tests in simple mode on ~/code/my-game
 
 ```bash
-S=~/.claude/skills/add-tests/scripts/add_tests.py
+S=$SKILL/scripts/add_tests.py
 python3 $S prepare ~/code/my-game --work ~/add-tests/my-game        # local clone on branch add-tests/<date>
 python3 $S survey  --work ~/add-tests/my-game --mode simple          # writes .add-tests/PLAN.md
 ```
 
-Full mode, in Claude Code:
+Full mode, in your coding agent (Claude Code, Codex, Grok, Hermes ...):
 
 > Use add-tests on ~/code/my-game in full mode, fork it into my-org, and push the branch when done
 

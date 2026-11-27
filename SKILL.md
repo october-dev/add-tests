@@ -5,7 +5,7 @@ description: Add real, runnable tests to a COPY of a repository (local clone or 
 
 # add-tests
 
-You (the coding agent) write the tests. `scripts/add_tests.py` keeps the work safe and the evidence honest: it makes the copy, detects stacks, runs suites with machine-readable reporters, logs every test, and builds the catalogue.
+You (the coding agent) write the tests. `scripts/add_tests.py` keeps the work safe and the evidence honest: it makes the copy, detects stacks, runs suites with machine-readable reporters, logs every test, and builds the catalogue. `<skill-dir>` below is the folder holding this SKILL.md.
 
 ## Non-negotiables
 
