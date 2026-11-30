@@ -43,7 +43,7 @@ import time
 from pathlib import Path
 
 TOOL = "add-tests"
-VERSION = "0.2.1"
+VERSION = "0.2.2"
 STATE_DIR = ".add-tests"
 SKIP_DIRS = {".git", "node_modules", "vendor", ".venv", "venv", "__pycache__", "Library", "Temp", "Logs", "obj", "bin",
              "build", "dist", "target", ".dart_tool", ".gradle", "Pods", STATE_DIR, "add-tests-evidence", "temp", "local"}
@@ -85,15 +85,16 @@ def git(repo, *args, check=True) -> str:
     return r["out"].strip()
 
 
-def status_hash(repo, method: int = 2) -> str:
+def status_hash(repo, method: int = 2, exclude: tuple = ()) -> str:
     """A fingerprint of the checkout's state. Method 1 (older states): the porcelain status only, which misses further
     edits to an already-modified file. Method 2: the status, the full diff against HEAD, the content of every untracked
     file and every ref (branches, tags, stash), so any write to the original changes it."""
-    st = git(repo, "status", "--porcelain=v1", "--untracked-files=all")
+    spec = (["--", "."] + [f":(exclude){x}" for x in exclude]) if exclude else []
+    st = git(repo, "status", "--porcelain=v1", "--untracked-files=all", *spec)
     if method == 1:
         return hashlib.sha256(st.encode()).hexdigest()[:16]
     hh = hashlib.sha256(st.encode())
-    hh.update(sh(["git", "-C", str(repo), "diff", "--binary", "HEAD"], timeout=600)["out"].encode("utf-8", "replace"))
+    hh.update(sh(["git", "-C", str(repo), "diff", "--binary", "HEAD", *spec], timeout=600)["out"].encode("utf-8", "replace"))
     hh.update(git(repo, "for-each-ref", "--format=%(refname) %(objectname)", check=False).encode())
     untracked = [ln[3:] for ln in st.splitlines() if ln.startswith("?? ")]
     for rel in sorted(untracked):
@@ -610,8 +611,9 @@ def cmd_run(a) -> int:
     records = []
     deadline = time.time() + a.budget
     # a cached result is reused only for the same commit, the same working-tree changes and the same options
-    run_key = hashlib.sha256("|".join([git(work, "rev-parse", "HEAD"), status_hash(work), a.label, str(a.coverage),
-                                       str(a.install), str(a.unity_editor or "")]).encode()).hexdigest()[:16]
+    run_key = hashlib.sha256("|".join([git(work, "rev-parse", "HEAD"), status_hash(work, exclude=(STATE_DIR, "run_tests.sh", "run_tests.ps1")), a.label,
+                                       str(a.coverage), str(a.install), str(a.unity_editor or ""), str(a.timeout),
+                                       json.dumps(stacks, sort_keys=True, default=str), VERSION]).encode()).hexdigest()[:16]
     for s in stacks:
         s["abs_root"] = str(work / s["root"])
         rid = re.sub(r"[^A-Za-z0-9]+", "_", s["id"]).strip("_")
@@ -669,8 +671,15 @@ def cmd_run(a) -> int:
                         tests += parse_trx(x.read_text("utf-8", "replace"))
             else:
                 tests = {"unittest": parse_unittest, "go": parse_go, "cargo": parse_cargo, "dart": parse_dart}.get(parser, lambda t: [])(r["out"])
+            # a suite with no tests yet is a baseline of 0, not a failure: pytest exits 5, jest and others say so
+            no_tests = not tests and not r["timed_out"] and (
+                (label == "pytest" and r["rc"] == 5) or re.search(r"(?i)\bno tests? (were )?found\b|\bno test files\b|"
+                                                                   r"\bcollected 0 items\b|\bran 0 tests\b|\bno tests ran\b", r["out"] or ""))
+            if no_tests:
+                rec["note"] = (rec["note"] + "; " if rec["note"] else "") + f"{label}: no tests yet (baseline 0)"
+                rec["no_tests"] = True
             # the exit code is the truth: a run that failed or timed out is never reported as all-pass
-            if (r["timed_out"] or (r["rc"] not in (0, None))) and not any(t["status"] == "FAIL" for t in tests):
+            if not no_tests and (r["timed_out"] or (r["rc"] not in (0, None))) and not any(t["status"] == "FAIL" for t in tests):
                 why = "timed out" if r["timed_out"] else f"exited with code {r['rc']}"
                 tests.append({"suite": label, "name": f"{label} run", "status": "FAIL", "seconds": r["seconds"],
                               "message": f"the test command {why} but reported no failing test (build error, crash or "
@@ -821,12 +830,16 @@ def test_in_file(work: Path, m: dict) -> str | None:
     must never be reported, even if a test of a similar name ran)."""
     rel = m.get("file")
     if not rel:
-        return None
+        return "NO FILE GIVEN"  # a manifest test must say where it lives, or it can't be checked
     f = work / rel
     if not f.is_file():
         return "MISSING FILE"
     leaf = re.split(r"::|\.|/|#|\s|>", m["name"].strip())[-1]
-    return None if leaf and leaf in read(f) else "NOT IN FILE"
+    if not leaf:
+        return "NOT IN FILE"
+    # the whole name, not part of a longer one: "test_add" must not match "test_add_missing"
+    rx = re.compile(r"(?<![A-Za-z0-9_$])" + re.escape(leaf) + r"(?![A-Za-z0-9_$])")
+    return None if rx.search(read(f)) else "NOT IN FILE"
 
 
 def cmd_catalog(a) -> int:

@@ -183,4 +183,32 @@ git -C "$V" branch extra
 mv "$V" "$WORK/vgone"
 if "$PY" "$T" verify --work "$WORK/vcopy" >/dev/null 2>&1; then echo "verify passed with the original missing"; exit 1; fi
 echo "selftest: verify detects content edits and a missing original"
+
+# 0.2.2: a repo with no tests yet has a baseline of 0 (not a failure); a cached run is reused when only add-tests' own
+# files changed; a manifest test must be the whole name in its file and name its file.
+N="$WORK/notests"; mkdir -p "$N/pkg"
+printf 'def area(w, h):\n    return w * h\n' > "$N/pkg/geo.py"
+printf '[project]\nname = "geo"\nversion = "0.1"\n' > "$N/pyproject.toml"
+git -C "$N" init -q && git -C "$N" add -A && git -C "$N" -c user.name=S -c user.email=s@example.com commit -qm init
+"$PY" "$T" prepare "$N" --work "$WORK/ncopy" >/dev/null 2>&1
+"$PY" "$T" survey --work "$WORK/ncopy" >/dev/null 2>&1 || true
+"$PY" "$T" run --work "$WORK/ncopy" --label before >/dev/null 2>&1 || true
+"$PY" "$T" run --work "$WORK/ncopy" --label before 2> "$WORK/nrerun.log" >/dev/null || true
+"$PY" - "$WORK/ncopy" "$WORK/nrerun.log" "$T" "$COPY" <<'PYN'
+import json, sys, pathlib, importlib.util
+nc = pathlib.Path(sys.argv[1])
+d = json.loads((nc / ".add-tests/runs/before/results.json").read_text())
+assert d["totals"]["failed"] == 0 and d["totals"]["tests"] == 0, ("no tests yet is a baseline of 0", d["totals"])
+if d["stacks"]:
+    assert all(s.get("no_tests") or not s["steps"] for s in d["stacks"]), d["stacks"]
+log = pathlib.Path(sys.argv[2]).read_text()
+assert "cached" in log and d["stacks"], ("only add-tests' own files changed: the cache is reused", log)
+spec = importlib.util.spec_from_file_location("at", sys.argv[3]); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+copy = pathlib.Path(sys.argv[4])
+f = "py/tests/test_inventory.py"
+assert m.test_in_file(copy, {"name": "test_overflow", "file": f}) == "NOT IN FILE", "part of a longer name is not the test"
+assert m.test_in_file(copy, {"name": "test_overflow_is_returned", "file": f}) is None
+assert m.test_in_file(copy, {"name": "test_overflow_is_returned"}) == "NO FILE GIVEN"
+print("selftest: 0.2.2 no-tests baseline, cache, strict names OK")
+PYN
 echo "selftest: passed"
