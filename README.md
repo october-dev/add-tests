@@ -48,7 +48,7 @@ The agent follows `SKILL.md`: baseline run, write tests in the project's own fra
 | `run --work DIR --label before\|after [--coverage] [--install] [--unity-editor P]` | run every suite, time-boxed; per-test JUnit XML, JSON and Markdown, raw logs, environment, commands; write run_tests.sh / .ps1 |
 | `catalog --work DIR` | TESTS.md: new tests (what each checks, expected outcome, status), before/after metrics, regression and weakening guard, commits |
 | `evidence --work DIR --out DIR` | copy the evidence pack |
-| `verify --work DIR` | prove the original checkout's HEAD and working tree are unchanged |
+| `verify --work DIR` | prove the original checkout's HEAD, working tree (file contents included) and refs are unchanged |
 | `publish --work DIR --remote fork` | push the branch to the fork; refuses the original |
 
 ## Supported stacks

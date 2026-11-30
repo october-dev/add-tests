@@ -43,7 +43,7 @@ import time
 from pathlib import Path
 
 TOOL = "add-tests"
-VERSION = "0.2.0"
+VERSION = "0.2.1"
 STATE_DIR = ".add-tests"
 SKIP_DIRS = {".git", "node_modules", "vendor", ".venv", "venv", "__pycache__", "Library", "Temp", "Logs", "obj", "bin",
              "build", "dist", "target", ".dart_tool", ".gradle", "Pods", STATE_DIR, "add-tests-evidence", "temp", "local"}
@@ -85,8 +85,24 @@ def git(repo, *args, check=True) -> str:
     return r["out"].strip()
 
 
-def status_hash(repo) -> str:
-    return hashlib.sha256(git(repo, "status", "--porcelain=v1", "--untracked-files=all").encode()).hexdigest()[:16]
+def status_hash(repo, method: int = 2) -> str:
+    """A fingerprint of the checkout's state. Method 1 (older states): the porcelain status only, which misses further
+    edits to an already-modified file. Method 2: the status, the full diff against HEAD, the content of every untracked
+    file and every ref (branches, tags, stash), so any write to the original changes it."""
+    st = git(repo, "status", "--porcelain=v1", "--untracked-files=all")
+    if method == 1:
+        return hashlib.sha256(st.encode()).hexdigest()[:16]
+    hh = hashlib.sha256(st.encode())
+    hh.update(sh(["git", "-C", str(repo), "diff", "--binary", "HEAD"], timeout=600)["out"].encode("utf-8", "replace"))
+    hh.update(git(repo, "for-each-ref", "--format=%(refname) %(objectname)", check=False).encode())
+    untracked = [ln[3:] for ln in st.splitlines() if ln.startswith("?? ")]
+    for rel in sorted(untracked):
+        f = Path(repo) / rel
+        try:
+            hh.update(rel.encode() + b"\0" + hashlib.sha256(f.read_bytes()).digest() if f.is_file() else rel.encode())
+        except OSError:
+            hh.update(rel.encode())
+    return hh.hexdigest()[:16]
 
 
 def state_path(work: Path) -> Path:
@@ -187,7 +203,7 @@ def cmd_prepare(a) -> int:
         f.write(f"\n{STATE_DIR}/\n")
     st = {"tool": TOOL, "version": VERSION, "created_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
           "original_path": str(orig_path) if orig_path else None, "original_url": None if is_local else orig,
-          "original_sha": original_sha, "original_status_hash": original_status, "fork_url": fork_url,
+          "original_sha": original_sha, "original_status_hash": original_status, "status_method": 2, "fork_url": fork_url,
           "branch": branch, "allow_push_to_origin": bool(a.allow_push_to_origin)}
     save_json(state_path(work), st)
     log(f"working copy ready at {work} on branch {branch} (original commit {original_sha[:12] if original_sha else 'unknown'})")
@@ -593,14 +609,20 @@ def cmd_run(a) -> int:
     script_lines = []
     records = []
     deadline = time.time() + a.budget
+    # a cached result is reused only for the same commit, the same working-tree changes and the same options
+    run_key = hashlib.sha256("|".join([git(work, "rev-parse", "HEAD"), status_hash(work), a.label, str(a.coverage),
+                                       str(a.install), str(a.unity_editor or "")]).encode()).hexdigest()[:16]
     for s in stacks:
         s["abs_root"] = str(work / s["root"])
         rid = re.sub(r"[^A-Za-z0-9]+", "_", s["id"]).strip("_")
         cache = rdir / f"{rid}.json"
         if cache.exists() and not a.force:
-            log(f"{s['id']}: cached ({a.label}); use --force to rerun")
-            records.append(json.loads(cache.read_text()))
-            continue
+            old = json.loads(cache.read_text())
+            if old.get("input_key") == run_key:
+                log(f"{s['id']}: cached ({a.label}); use --force to rerun")
+                records.append(old)
+                continue
+            log(f"{s['id']}: code or options changed since the cached run; running again")
         rec = {"stack": s["id"], "kind": s["kind"], "framework": s["framework"], "root": s["root"], "steps": [], "tests": [],
                "coverage_pct": None, "note": None}
         inst = install_command(s) if a.install else None
@@ -658,6 +680,7 @@ def cmd_run(a) -> int:
             rec["tests"] += tests
             cov = coverage_of(s, rdir, r["out"]) if a.coverage else None
             rec["coverage_pct"] = cov if cov is not None else rec["coverage_pct"]
+        rec["input_key"] = run_key
         save_json(cache, rec)
         n = len(rec["tests"])
         log(f"{s['id']} ({a.label}): {n} tests, {sum(t['status'] == 'PASS' for t in rec['tests'])} passed, "
@@ -768,13 +791,42 @@ def latest(work: Path, label: str) -> dict | None:
     return json.loads(p.read_text()) if p.exists() else None
 
 
+SEPS = ("::", ".", "/", "#", " ", ">")
+
+
 def find_result(after: dict, name: str):
+    """The run result for one manifest test. Matching is exact on the name, or on suite + separator + name, or on a name
+    that ends with a full separator-bounded segment; a loose suffix match ("add" matching "test_bad_add") never counts.
+    Returns None when nothing matches and {"status": "AMBIGUOUS"} when several different tests match."""
+    name = (name or "").strip()
+    hits = []
     for r in after["stacks"]:
         for t in r["tests"]:
-            full = f"{t['suite']} {t['name']}".strip()
-            if t["name"] == name or full == name or full.endswith(name) or name.endswith(t["name"]):
-                return t
-    return None
+            tn, su = t["name"].strip(), (t.get("suite") or "").strip()
+            forms = {tn} | {su + sep + tn for sep in SEPS if su}
+            if name in forms:
+                hits.append((0, t))
+            elif any(name.endswith(sep + f) for f in forms for sep in SEPS) or any(f.endswith(sep + name) for f in forms for sep in SEPS):
+                hits.append((1, t))
+    best = min((r for r, _ in hits), default=None)
+    hits = [t for r, t in hits if r == best]
+    distinct = {(t.get("suite"), t["name"]) for t in hits}
+    if len(distinct) > 1:
+        return {"status": "AMBIGUOUS", "seconds": None}
+    return hits[0] if hits else None
+
+
+def test_in_file(work: Path, m: dict) -> str | None:
+    """None when the manifest's file holds the test; otherwise why not (a test in the manifest that isn't in the code
+    must never be reported, even if a test of a similar name ran)."""
+    rel = m.get("file")
+    if not rel:
+        return None
+    f = work / rel
+    if not f.is_file():
+        return "MISSING FILE"
+    leaf = re.split(r"::|\.|/|#|\s|>", m["name"].strip())[-1]
+    return None if leaf and leaf in read(f) else "NOT IN FILE"
 
 
 def cmd_catalog(a) -> int:
@@ -788,8 +840,9 @@ def cmd_catalog(a) -> int:
     manifest = json.loads(man_p.read_text()) if man_p.exists() else []
     rows = []
     for m in manifest:
-        t = find_result(after, m["name"])
-        rows.append(dict(m, status=t["status"] if t else "NOT RUN", seconds=t["seconds"] if t else None))
+        missing = test_in_file(work, m)
+        t = None if missing else find_result(after, m["name"])
+        rows.append(dict(m, status=missing or (t["status"] if t else "NOT RUN"), seconds=t.get("seconds") if t else None))
     regressions = []
     if before:
         after_idx = {(r["stack"], t["suite"], t["name"]): t["status"] for r in after["stacks"] for t in r["tests"]}
@@ -874,7 +927,13 @@ def cmd_verify(a) -> int:
         log("original is remote; nothing local to verify (the fork workflow never writes to it)")
         return 0
     o = Path(st["original_path"])
-    head, sh_ = git(o, "rev-parse", "HEAD"), status_hash(o)
+    if not o.is_dir() or sh(["git", "-C", str(o), "rev-parse", "--git-dir"], timeout=60)["rc"] != 0:
+        log("original checkout is missing or no longer a git repository: CANNOT VERIFY")
+        return 3
+    method = st.get("status_method", 1)
+    if method == 1:
+        log("this working copy was prepared by an older add-tests: only the file list is compared, not file contents")
+    head, sh_ = git(o, "rev-parse", "HEAD"), status_hash(o, method)
     ok = head == st["original_sha"] and sh_ == st["original_status_hash"]
     log(f"original HEAD {'unchanged' if head == st['original_sha'] else 'CHANGED'}; working tree {'unchanged' if sh_ == st['original_status_hash'] else 'CHANGED'}")
     return 0 if ok else 3

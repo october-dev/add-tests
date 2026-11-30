@@ -151,4 +151,36 @@ assert d["totals"]["failed"] >= 2, d["totals"]
 print("selftest: crashed reruns are failures, stale results ignored")
 EOF
 rm -f "$COPY/js/test/zz_crash.test.js" "$COPY/py/tests/test_zz_crash.py"
+# 0.2.1: cached runs keyed on the code; strict test matching (no phantom tests); verify sees edits to dirty files
+"$PY" "$T" run --work "$COPY" --label after >/dev/null 2>&1 || true
+printf '\n# changed\n' >> "$COPY/py/inventory.py"
+"$PY" "$T" run --work "$COPY" --label after 2> "$WORK/rerun.log" >/dev/null || true
+grep -q "changed since the cached run" "$WORK/rerun.log" || { echo "a stale cached run was reused"; exit 1; }
+git -C "$COPY" checkout -q -- py/inventory.py
+"$PY" - "$T" "$COPY" <<'EOF'
+import importlib.util, sys, pathlib
+spec = importlib.util.spec_from_file_location("at", sys.argv[1]); at = importlib.util.module_from_spec(spec); spec.loader.exec_module(at)
+after = {"stacks": [{"tests": [{"suite": "tests.test_inv", "name": "test_bad_add", "status": "PASS", "seconds": 0.1},
+                               {"suite": "a", "name": "test_x", "status": "PASS", "seconds": 0.1},
+                               {"suite": "b", "name": "test_x", "status": "FAIL", "seconds": 0.1}]}]}
+assert at.find_result(after, "add") is None, "a loose suffix must not match"
+assert at.find_result(after, "test_bad_add")["status"] == "PASS"
+assert at.find_result(after, "tests.test_inv::test_bad_add")["status"] == "PASS"
+assert at.find_result(after, "test_x")["status"] == "AMBIGUOUS"
+assert at.find_result(after, "a.test_x")["status"] == "PASS"
+copy = pathlib.Path(sys.argv[2])
+assert at.test_in_file(copy, {"name": "test_never_written", "file": "py/tests/test_inventory.py"}) == "NOT IN FILE"
+assert at.test_in_file(copy, {"name": "test_x", "file": "py/tests/nope.py"}) == "MISSING FILE"
+print("selftest: strict test matching and phantom tests OK")
+EOF
+V="$WORK/vorig"; mkdir -p "$V" && cd "$V" && git init -q -b main && printf 'a\n' > f.txt && git add -A && git -c user.name=t -c user.email=t@example.com commit -qm i
+printf 'dirty\n' >> f.txt; cd "$WORK"
+"$PY" "$T" prepare "$V" --work "$WORK/vcopy" >/dev/null 2>&1
+"$PY" "$T" verify --work "$WORK/vcopy" >/dev/null 2>&1 || { echo "verify failed on an untouched original"; exit 1; }
+printf 'more\n' >> "$V/f.txt"
+if "$PY" "$T" verify --work "$WORK/vcopy" >/dev/null 2>&1; then echo "verify missed an edit to an already-modified file"; exit 1; fi
+git -C "$V" branch extra
+mv "$V" "$WORK/vgone"
+if "$PY" "$T" verify --work "$WORK/vcopy" >/dev/null 2>&1; then echo "verify passed with the original missing"; exit 1; fi
+echo "selftest: verify detects content edits and a missing original"
 echo "selftest: passed"

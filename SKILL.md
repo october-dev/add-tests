@@ -78,4 +78,4 @@ Store the video next to the evidence pack and mention it in TESTS.md. The script
 
 ## Resuming
 
-Each stack's run is cached per label in `.add-tests/runs/<label>/`. Re-running `run` skips finished stacks, and `--force` reruns them. `prepare` on an existing working copy resumes instead of re-cloning.
+Each stack's run is cached per label in `.add-tests/runs/<label>/`, keyed on the commit, the working-tree changes and the options. Re-running `run` skips a finished stack only when none of those changed; `--force` reruns it anyway. In `TESTS.md`, a new test is PASS or FAIL only when the run produced exactly that test: `NOT IN FILE` or `MISSING FILE` means the manifest names a test the code doesn't hold, `AMBIGUOUS` means several tests share the name (give the suite too), and `NOT RUN` means the runner never reported it. `prepare` on an existing working copy resumes instead of re-cloning.
