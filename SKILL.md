@@ -64,6 +64,7 @@ You (the coding agent) write the tests. `scripts/add_tests.py` keeps the work sa
    python3 <skill-dir>/scripts/add_tests.py verify --work <dir>
    ```
 7. **Optional push,** only when the user asks, and only to the fork: `python3 <skill-dir>/scripts/add_tests.py publish --work <dir> --remote fork`.
+7b. **Results are this run's only (0.2.0).** Before each suite runs, its own result file from an earlier run is removed, and reports in build-tool folders (Gradle, Maven, .trx) are read only if written during this run. The exit code is the truth: a suite that exits non-zero or times out without a failing test in its report gets a FAIL entry ("exited with code N"), so a crash or build error never reads as a pass.
 8. **Report:** the before and after metrics (tests, pass rate, coverage), the number of new tests by kind, any suites that could not run and why, the commits, and where the evidence pack is.
 
 ## Recording a run video (games, optional)

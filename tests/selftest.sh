@@ -136,4 +136,19 @@ EOF
 test "$(git -C "$ORIG" rev-parse HEAD)" = "$ORIG_HEAD"
 test -z "$(git -C "$ORIG" status --porcelain)"
 bash "$COPY/run_tests.sh" >/dev/null 2>&1 && echo "selftest: run_tests.sh reproduces the run"
+# 0.2.0: a rerun whose runner crashes must not report the previous run's results as a pass
+printf 'process.kill(process.ppid, "SIGKILL");\n' > "$COPY/js/test/zz_crash.test.js"
+printf 'raise SystemExit(3)\n' > "$COPY/py/tests/test_zz_crash.py"
+"$PY" "$T" run --work "$COPY" --label after --force || true
+"$PY" - "$COPY" <<'EOF'
+import json, sys, pathlib
+d = json.loads((pathlib.Path(sys.argv[1]) / ".add-tests/runs/after/results.json").read_text())
+for s in d["stacks"]:
+    rcs = [st["rc"] for st in s["steps"]]
+    assert any(rc not in (0, None) for rc in rcs), (s["stack"], rcs)
+    assert any(t["status"] == "FAIL" for t in s["tests"]), ("a crashed run reported no failure", s["stack"], s["tests"])
+assert d["totals"]["failed"] >= 2, d["totals"]
+print("selftest: crashed reruns are failures, stale results ignored")
+EOF
+rm -f "$COPY/js/test/zz_crash.test.js" "$COPY/py/tests/test_zz_crash.py"
 echo "selftest: passed"

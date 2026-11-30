@@ -43,7 +43,7 @@ import time
 from pathlib import Path
 
 TOOL = "add-tests"
-VERSION = "0.1.0"
+VERSION = "0.2.0"
 STATE_DIR = ".add-tests"
 SKIP_DIRS = {".git", "node_modules", "vendor", ".venv", "venv", "__pycache__", "Library", "Temp", "Logs", "obj", "bin",
              "build", "dist", "target", ".dart_tool", ".gradle", "Pods", STATE_DIR, "add-tests-evidence", "temp", "local"}
@@ -619,7 +619,14 @@ def cmd_run(a) -> int:
                 rec["steps"].append({"what": label, "command": " ".join(argv), "rc": None, "seconds": 0, "timed_out": False,
                                      "error": "toolchain not installed"})
                 continue
+            # results from an earlier run must never be read as this run's: remove our own result files first, and in
+            # folders the build tool owns, read only files written after this run started
+            for old in ([Path(resfile)] if parser in ("junit", "nunit", "jest") and resfile else []):
+                if old.exists():
+                    old.unlink()
+            t_run = time.time() - 1
             r = sh(argv, cwd=s["abs_root"], timeout=min(a.timeout, max(10, int(deadline - time.time()))), env={"CI": "1", "FORCE_COLOR": "0", "NO_COLOR": "1", "PYTHON_COLORS": "0"})
+            fresh = lambda x: x.stat().st_mtime >= t_run  # noqa: E731
             (rdir / f"{rid}.{re.sub(r'[^a-z]+', '_', label.lower())}.log").write_text(scrub(r["out"]), encoding="utf-8")
             rec["steps"].append({"what": label, "command": " ".join(argv), "rc": r["rc"], "seconds": r["seconds"], "timed_out": r["timed_out"]})
             script_lines.append((s["root"], argv))
@@ -632,12 +639,20 @@ def cmd_run(a) -> int:
                 tests = parse_jest(Path(resfile))
             elif parser == "junit-dir":
                 for x in Path(s["abs_root"], resfile).rglob("*.xml"):
-                    tests += parse_junit(x.read_text("utf-8", "replace"))
+                    if fresh(x):
+                        tests += parse_junit(x.read_text("utf-8", "replace"))
             elif parser == "trx-dir":
                 for x in Path(s["abs_root"]).rglob("*.trx"):
-                    tests += parse_trx(x.read_text("utf-8", "replace"))
+                    if fresh(x):
+                        tests += parse_trx(x.read_text("utf-8", "replace"))
             else:
                 tests = {"unittest": parse_unittest, "go": parse_go, "cargo": parse_cargo, "dart": parse_dart}.get(parser, lambda t: [])(r["out"])
+            # the exit code is the truth: a run that failed or timed out is never reported as all-pass
+            if (r["timed_out"] or (r["rc"] not in (0, None))) and not any(t["status"] == "FAIL" for t in tests):
+                why = "timed out" if r["timed_out"] else f"exited with code {r['rc']}"
+                tests.append({"suite": label, "name": f"{label} run", "status": "FAIL", "seconds": r["seconds"],
+                              "message": f"the test command {why} but reported no failing test (build error, crash or "
+                                         "a runner failure); see the log"})
             for t in tests:
                 t["message"] = scrub(t["message"])[:300] if t.get("message") else None
             rec["tests"] += tests
