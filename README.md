@@ -97,3 +97,5 @@ It builds a synthetic JavaScript + Python repo, adds tests in a copy, runs both 
 ## License
 
 MIT
+
+0.2.3: every file is read and written as UTF-8 whatever the system locale (a `new_tests.json` with non-ASCII test names no longer fails on Windows), and console output never crashes on a Windows code page.

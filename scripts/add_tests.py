@@ -43,7 +43,7 @@ import time
 from pathlib import Path
 
 TOOL = "add-tests"
-VERSION = "0.2.2"
+VERSION = "0.2.3"
 STATE_DIR = ".add-tests"
 SKIP_DIRS = {".git", "node_modules", "vendor", ".venv", "venv", "__pycache__", "Library", "Temp", "Logs", "obj", "bin",
              "build", "dist", "target", ".dart_tool", ".gradle", "Pods", STATE_DIR, "add-tests-evidence", "temp", "local"}
@@ -200,7 +200,7 @@ def cmd_prepare(a) -> int:
     git(work, "switch", "--quiet", "-c", branch)
     excl = work / ".git" / "info" / "exclude"
     excl.parent.mkdir(parents=True, exist_ok=True)
-    with excl.open("a") as f:
+    with excl.open("a", encoding="utf-8") as f:
         f.write(f"\n{STATE_DIR}/\n")
     st = {"tool": TOOL, "version": VERSION, "created_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
           "original_path": str(orig_path) if orig_path else None, "original_url": None if is_local else orig,
@@ -564,13 +564,13 @@ def coverage_of(s: dict, rdir: Path, out: str) -> float | None:
     for p in (rdir / (rid + "_cov") / "coverage-summary.json",):
         if p.exists():
             try:
-                return round(json.loads(p.read_text())["total"]["lines"]["pct"], 1)
+                return round(json.loads(p.read_text(encoding="utf-8"))["total"]["lines"]["pct"], 1)
             except (ValueError, KeyError):
                 pass
     p = rdir / (rid + "_cov.json")
     if p.exists():
         try:
-            return round(json.loads(p.read_text())["totals"]["percent_covered"], 1)
+            return round(json.loads(p.read_text(encoding="utf-8"))["totals"]["percent_covered"], 1)
         except (ValueError, KeyError):
             pass
     p = rdir / (rid + ".cover")
@@ -604,7 +604,7 @@ def cmd_run(a) -> int:
     st = load_state(work)
     check_safe(work, st)
     survey_p = work / STATE_DIR / "survey.json"
-    stacks = json.loads(survey_p.read_text())["stacks"] if survey_p.exists() and a.label == "before" else detect_stacks(work)
+    stacks = json.loads(survey_p.read_text(encoding="utf-8"))["stacks"] if survey_p.exists() and a.label == "before" else detect_stacks(work)
     rdir = work / STATE_DIR / "runs" / a.label
     rdir.mkdir(parents=True, exist_ok=True)
     script_lines = []
@@ -619,7 +619,7 @@ def cmd_run(a) -> int:
         rid = re.sub(r"[^A-Za-z0-9]+", "_", s["id"]).strip("_")
         cache = rdir / f"{rid}.json"
         if cache.exists() and not a.force:
-            old = json.loads(cache.read_text())
+            old = json.loads(cache.read_text(encoding="utf-8"))
             if old.get("input_key") == run_key:
                 log(f"{s['id']}: cached ({a.label}); use --force to rerun")
                 records.append(old)
@@ -797,7 +797,7 @@ def q(x: str) -> str:
 
 def latest(work: Path, label: str) -> dict | None:
     p = work / STATE_DIR / "runs" / label / "results.json"
-    return json.loads(p.read_text()) if p.exists() else None
+    return json.loads(p.read_text(encoding="utf-8")) if p.exists() else None
 
 
 SEPS = ("::", ".", "/", "#", " ", ">")
@@ -850,7 +850,7 @@ def cmd_catalog(a) -> int:
     if not after:
         raise SystemExit(f"[{TOOL}] run `run --label after` first")
     man_p = work / STATE_DIR / "new_tests.json"
-    manifest = json.loads(man_p.read_text()) if man_p.exists() else []
+    manifest = json.loads(man_p.read_text(encoding="utf-8")) if man_p.exists() else []
     rows = []
     for m in manifest:
         missing = test_in_file(work, m)
@@ -926,7 +926,7 @@ def cmd_evidence(a) -> int:
     for f in ("survey.json", "PLAN.md", "catalog.json", "new_tests.json"):
         if (work / STATE_DIR / f).exists():
             shutil.copy2(work / STATE_DIR / f, out / f)
-    cat = json.loads((work / STATE_DIR / "catalog.json").read_text()) if (work / STATE_DIR / "catalog.json").exists() else {}
+    cat = json.loads((work / STATE_DIR / "catalog.json").read_text(encoding="utf-8")) if (work / STATE_DIR / "catalog.json").exists() else {}
     save_json(out / "metrics.json", {"original_sha": st["original_sha"], "branch": st["branch"], "before": cat.get("before"),
                                      "after": cat.get("after"), "new_tests": len(cat.get("new_tests", [])), "commits": cat.get("commits", [])})
     log(f"evidence pack written to {out}")
@@ -966,6 +966,11 @@ def cmd_publish(a) -> int:
 
 
 def main(argv=None) -> int:
+    for _stream in (sys.stdout, sys.stderr):  # a Windows console in cp1252 must never crash a run on a character
+        try:
+            _stream.reconfigure(errors="replace")
+        except (AttributeError, ValueError):
+            pass
     ap = argparse.ArgumentParser(description="Add real, runnable tests to a copy of a repository.")
     sub = ap.add_subparsers(dest="cmd", required=True)
     p = sub.add_parser("prepare")

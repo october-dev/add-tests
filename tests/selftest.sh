@@ -211,4 +211,13 @@ assert m.test_in_file(copy, {"name": "test_overflow_is_returned", "file": f}) is
 assert m.test_in_file(copy, {"name": "test_overflow_is_returned"}) == "NO FILE GIVEN"
 print("selftest: 0.2.2 no-tests baseline, cache, strict names OK")
 PYN
+# 0.2.3: every file is read and written as UTF-8 whatever the locale, and an ascii console never crashes
+"$PY" - "$HERE/scripts/add_tests.py" <<'PYE'
+import re, sys
+src = open(sys.argv[1], encoding="utf-8").read()
+bare = [m.group(0) for m in re.finditer(r"\.(read_text|write_text)\(([^()]|\([^()]*\))*\)", src) if "encoding" not in m.group(0) and "\"utf-8" not in m.group(0)]
+assert not bare, bare
+assert "reconfigure(errors" in src
+print("selftest: 0.2.3 UTF-8 files and safe console OK")
+PYE
 echo "selftest: passed"
